@@ -224,3 +224,4 @@ body { background: #eaf4f8; }
 @media print { .khoi { box-shadow: none; } .dd.nv, .dv { display: none; } }
 @media (prefers-reduced-motion: reduce) { .goi-3d > div, .goi-ten .bat, .mat-on.to { animation: none; } }
 .do-on .nut { width: auto; } .vua { font-size: 1.25rem; white-space: nowrap; }
+.o-chon{display:flex;align-items:center;gap:.6rem;min-height:2.75rem}.o-chon input{width:1.35rem;height:1.35rem;flex:none;margin:0;accent-color:var(--chinh,#007682)}

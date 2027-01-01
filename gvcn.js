@@ -277,7 +277,7 @@ VE.hocTap = { the: [['bang', 'Bảng điểm'], ['phanTich', 'Phân tích'], ['d
 const lopNhiet = v => !coSo(v) ? '' : v < 5 ? 'n0' : v < 6.5 ? 'n1' : v < 8 ? 'n2' : v < 9 ? 'n3' : 'n4';
 function htBang() {
   const nam = loc.dot === 'nam', laO = nhapDiem && !nam;
-  vung('#k', html`<div class="loc">${[...DOT, ['nam', 'TB cả năm']].map(d => html`<button data-a="dot" data-v="${d[0]}" aria-pressed="${loc.dot === d[0]}">${d[1]}</button>`)}</div><div class="hang">${!nam && html`<button class="nut ${nhapDiem ? '' : 'chinh'}" data-a="batNhap">${hinh(nhapDiem ? 'check' : 'pencil')} ${nhapDiem ? 'Xong nhập điểm' : 'Nhập điểm'}</button>`}<span class="chu-giai-nhiet"><i class="n0"></i>dưới 5,0 <i class="n1"></i>5,0 <i class="n2"></i>6,5 <i class="n3"></i>8,0 <i class="n4"></i>9,0 <i class="nt"></i>cần thi bù</span></div>${laO && html`<p class="phu">Gõ điểm rồi nhấn Enter để xuống dòng, hoặc chép cả vùng điểm từ Excel và dán vào ô đầu tiên. Điểm tự lưu.</p>`}`);
+  vung('#k', html`<div class="loc">${[...DOT, ['nam', 'TB cả năm']].map(d => html`<button data-a="dot" data-v="${d[0]}" aria-pressed="${loc.dot === d[0]}">${d[1]}</button>`)}</div><div class="hang">${!nhapDiem && nutDiem()}${!nam && html`<button class="nut ${nhapDiem ? 'chinh' : ''}" data-a="batNhap">${hinh(nhapDiem ? 'check' : 'pencil')} ${nhapDiem ? 'Xong nhập điểm' : 'Gõ điểm'}</button>`}<span class="chu-giai-nhiet"><i class="n0"></i>dưới 5,0 <i class="n1"></i>5,0 <i class="n2"></i>6,5 <i class="n3"></i>8,0 <i class="n4"></i>9,0 <i class="nt"></i>cần thi bù</span></div>${laO && html`<p class="phu">Gõ điểm rồi nhấn Enter để xuống dòng, hoặc chép cả vùng điểm từ Excel và dán vào ô đầu tiên. Điểm tự lưu.</p>`}`);
   if (!T.hs.length) return vung('#v', trongO('Lớp chưa có học sinh.'));
   vung('#v', html`<div class="cuon cao"><table class="bang nhiet"><thead><tr><th class="dinh">Học sinh</th>${T.mon.map(m => html`<th class="giua">${m}</th>`)}<th class="giua">TB</th>${nam && html`<th>Mức</th>`}</tr></thead><tbody>${T.hs.map((h, i) => {
     const v = T.mon.map(m => nam ? tbMon(T.diem[h.id]?.[m]).nam : T.diem[h.id]?.[m]?.[loc.dot] ?? ''), co = v.filter(coSo), tb = co.length ? co.reduce((a, b) => a + b) / co.length : null;
@@ -304,6 +304,73 @@ document.addEventListener('paste', e => {
   d.forEach((r, a) => r.forEach((s, b) => { const o = $(`[data-c=nhapDiem][data-h="${+t.dataset.h + a}"][data-j="${+t.dataset.j + b}"]`); if (o) { o.value = s.trim(); datDiem(o.dataset.hs, +o.dataset.j, s, o) ? n++ : sai++; } }));
   bao(`Đã dán ${n} ô${sai ? `, ${sai} ô không phải điểm hợp lệ (viền đỏ)` : ''}.`);
 });
+// Nhập bảng điểm từ Excel: nhận bảng nhiều môn, mỗi môn một trang hoặc một tệp, tiêu đề một hay nhiều hàng
+const TEN_MON = [['Toán', /^toan$/], ['Ngữ văn', /^(ngu )?van$/], ['Tiếng Anh', /^((tieng )?anh( van)?|ngoai ngu( 1)?|nn ?1|ta|english)$/], ['Lịch sử', /^(lich )?su$/], ['Vật lí', /^(vat )?l[iy]$/], ['Hóa học', /^hoa$/], ['Sinh học', /^sinh$/], ['Tin học', /^tin$/], ['GDQP-AN', /^(gd ?)?qp ?(an)?$|^giao duc quoc phong|^quoc phong/], ['Địa lí', /^dia( l[iy])?$/], ['GDKT&PL', /^(gd ?)?kt ?pl$|^gdcd$|^giao duc kinh te|^giao duc cong dan|^kinh te/], ['Công nghệ', /^cong nghe|^cn$/], ['GDTC', /^gdtc$|^the duc$|^giao duc the chat/], ['GDĐP', /^gddp$|dia phuong/]];
+const chuGon = s => boDau(s).replace(/[^a-z0-9]+/g, ' ').trim();
+function monTu(s) {
+  const c = chuGon(s); if (!c || /hoc sinh|ngay sinh|ho ten|ho va ten|noi sinh|xep loai|hanh kiem/.test(c)) return '';
+  const g = c.replace(/\b(mon|diem|bai|thi|kiem tra|kt(?! ?pl)|dd ?g ?(gk|ck)|gk|ck|giua|cuoi|hoc|ky|ki|hk|so|ii|i|k)( ?[12])?\b/g, ' ').replace(/\s+/g, ' ').trim();
+  const chuan = TEN_MON.find(m => m[1].test(g) || m[1].test(c)); const rieng = T.mon.find(m => chuGon(m) === c || chuGon(m) === g); if (rieng) return rieng;
+  return chuan ? T.mon.find(m => chuan[1].test(chuGon(m).replace(/ hoc$/, ''))) || chuan[0] : '';
+}
+const loaiTu = s => { const c = chuGon(s); return /\b(giua|gk ?[12i]*|ddggk|gki+)\b/.test(c) ? 'gk' : /\b(cuoi|ck ?[12i]*|ddgck|cki+|thi hoc k[yi])\b/.test(c) ? 'ck' : ''; };
+const kyTu = s => { const c = chuGon(s); return /\b(hk|ky|ki|hoc ky|hoc ki|gk|ck) ?(2|ii)\b/.test(c) ? '2' : /\b(hk|ky|ki|hoc ky|hoc ki|gk|ck) ?(1|i)\b/.test(c) ? '1' : ''; };
+const boQua = s => /\b(tb|tbm|dtb|trung binh|tong|hang|xep|tx|ddgtx|thuong xuyen|mieng|15|15p|stt|nhan xet|ghi chu|he so)\b/.test(chuGon(s).replace(/ddgtx ?\d*/, 'ddgtx'));
+/** Trả về { o: [{hs, mon, loai, ky, v}], la: tên không khớp, hong: ô không phải số, ... }. loai hoặc ky trống nghĩa là tệp không ghi rõ. */
+function docBangDiem(trang) {
+  const kq = { o: [], la: new Set(), hong: [], khongMon: [] }, theoTen = {}, gon = s => String(s || '').normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
+  T.hs.forEach(h => { (theoTen[chuGon(h.hoTen)] ||= []).push(h); });
+  for (const t of trang) {
+    const d = t.dong.map(r => Array.from(r || [], x => x ?? '')), laTen = x => /^(ho va ten|ho ten|ho ten hoc sinh|ho va ten hoc sinh|ten hoc sinh|hoc sinh|ho dem|ho va ten dem|ho lot|ho)$/.test(chuGon(x));
+    const i = d.findIndex(r => r.some(laTen) && r.filter(x => x !== '').length > 1); if (i < 0) continue;
+    const cTen = d[i].findIndex(laTen), tach = /^(ho dem|ho va ten dem|ho lot|ho)$/.test(chuGon(d[i][cTen])), cTen2 = tach ? d[i].findIndex((x, j) => j > cTen && chuGon(x) === 'ten') : -1;
+    const ten = r => [r[cTen], tach ? r[cTen2 < 0 ? cTen + 1 : cTen2] : ''].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+    const cMa = d[i].findIndex(x => /^(ma hs|ma hoc sinh|ma)$/.test(chuGon(x))), cNgay = d[i].findIndex(x => /^ngay sinh/.test(chuGon(x))), cMon = d[i].findIndex(x => /^(mon|mon hoc|ten mon)$/.test(chuGon(x)));
+    let dau = i + 1; while (dau < d.length && dau < i + 4 && !ten(d[dau])) dau++; // các hàng tiêu đề phụ
+    // Ô gộp chỉ có chữ ở ô đầu: kéo chữ sang phải, trừ hàng tiêu đề cuối cùng
+    const keo = (r, n) => { let g = ''; return Array.from({ length: n }, (_, j) => { if (r[j]) g = r[j]; return g; }); }, rong = Math.max(...d.slice(i, dau + 1).map(r => r.length));
+    const truoc = i > 0 && d[i - 1].filter(x => x !== '' && (monTu(x) || loaiTu(x) || /^(hk|hoc k[yi])/.test(chuGon(x)))).length > 1 ? [d[i - 1]] : [], hang = [...truoc, ...d.slice(i, dau)];
+    const tieuDe = hang.map((r, k) => k < hang.length - 1 ? keo(r, rong) : r), dauTrang = [...d.slice(0, i - truoc.length).flat().filter(x => x !== ''), t.ten, t.tep || ''];
+    const monTrang = dauTrang.map(x => { const m = /m[oô]n\s*(?:h[oọ]c)?\s*:?\s*([^|;,()\n-]+)/iu.exec(String(x).normalize('NFC')); return m && monTu(m[1]) || monTu(String(x).replace(/\.xlsx$/i, '')); }).find(Boolean) || '', loaiTrang = dauTrang.map(loaiTu).find(Boolean) || '', kyTrang = dauTrang.map(kyTu).find(Boolean) || '';
+    const cot = [];
+    for (let j = 0; j < rong; j++) {
+      if ([cTen, cTen2, cMa, cNgay, cMon].includes(j) || tach && cTen2 < 0 && j === cTen + 1) continue;
+      const ph = tieuDe.map(r => String(r[j] || '')).filter(Boolean); if (!ph.length || ph.some(boQua)) continue;
+      const mon = ph.map(monTu).find(Boolean) || '', loai = [...ph].reverse().map(loaiTu).find(Boolean) || '', ky = [...ph].reverse().map(kyTu).find(Boolean) || '', laDiem = ph.some(x => /^(diem|diem thi|diem so|ket qua)$/.test(chuGon(x)));
+      if (mon && (mon !== monTrang || loai || laDiem || !monTrang) || !mon && (monTrang || cMon >= 0) && (loai || laDiem)) cot.push({ j, mon: mon || monTrang, loai: loai || loaiTrang, ky: ky || kyTrang });
+    }
+    if (!cot.length) { kq.khongMon.push(t.ten); continue; }
+    for (const r of d.slice(dau)) {
+      const n = ten(r); if (!/\p{L}/u.test(n) || !cot.some(c => r[c.j] !== undefined && r[c.j] !== '')) continue;
+      let u = theoTen[chuGon(n)] || []; if (u.length > 1) { const dung = u.filter(h => gon(h.hoTen) === gon(n)); if (dung.length) u = dung; }
+      if (u.length > 1 && cNgay >= 0) { const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/.exec(r[cNgay]), ns = m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : String(r[cNgay]).slice(0, 10); u = u.filter(h => h.ngaySinh === ns); }
+      const h = u.length === 1 ? u[0] : cMa >= 0 && T.ten[r[cMa]]; if (!h) { kq.la.add(n); continue; }
+      for (const c of cot) {
+        const s = String(r[c.j] ?? '').trim(); if (!s) continue; const v = docDiem(s), mon = c.mon || (cMon >= 0 ? monTu(r[cMon]) : ''); if (!mon) continue;
+        if (Number.isNaN(v)) kq.hong.push(`${h.hoTen}, ${mon}: ${s.slice(0, 20)}`); else kq.o.push({ hs: h.id, mon, loai: c.loai, ky: c.ky, v: Math.round(v * 100) / 100 });
+      }
+    }
+  }
+  return kq;
+}
+const nutDiem = () => html`<label class="nut chinh">${hinh('file-spreadsheet')} Nhập bảng điểm<input type="file" accept=".xlsx" multiple data-c="nhapBangDiem" class="an"></label>`;
+HANH.nhapBangDiem = async e => {
+  const tep = [...e.files]; e.value = ''; if (!tep.length) return; await ghiDiem(); let k;
+  try { const trang = []; for (const f of tep) { if (!/\.xlsx$/i.test(f.name)) throw new LoiMay(`“${f.name}” không phải tệp .xlsx. Mở tệp bằng Excel, chọn Lưu thành (Save As), kiểu Excel Workbook (.xlsx), rồi chọn lại.`); (await docXlsx(f)).forEach(t => trang.push({ ...t, tep: f.name })); } k = docBangDiem(trang); }
+  catch (l) { if (!(l instanceof LoiMay)) console.error(l); return baoLoi(l instanceof LoiMay ? l.message : 'Không đọc được tệp này. Hãy chọn tệp Excel đuôi .xlsx.'); }
+  if (!k.o.length) return baoLoi(k.la.size ? 'Không có họ tên nào trong tệp khớp với danh sách lớp.' : 'Không tìm thấy cột điểm. Tệp cần có cột “Họ và tên” và cột mang tên môn học.');
+  const thieuDot = k.o.some(o => !o.loai || !o.ky), monMoi = [...new Set(k.o.map(o => o.mon))].filter(m => !T.mon.includes(m)); let dotChon = DOT.some(x => x[0] === loc.dot) ? loc.dot : 'gk1';
+  const tinh = () => { const bo = h && $('[name=themMon]', h) && !$('[name=themMon]', h).checked, m = {}; let doi = 0, trung = 0;
+    k.o.forEach(o => { if (bo && monMoi.includes(o.mon)) return; const dot = (o.loai || dotChon.slice(0, 2)) + (o.ky || dotChon[2]), cu = T.diem[o.hs]?.[o.mon], id = cu?.id || `${o.hs}-${o.mon}`.replace(/[^\p{L}\w .,-]/gu, '').slice(0, 80), r = m[id] ||= { id, hs: o.hs, mon: o.mon }; if (r[dot] !== undefined && r[dot] !== o.v) trung++; r[dot] = o.v; });
+    let so = 0; const dotCo = new Set(); Object.values(m).forEach(r => DOT.forEach(([x]) => { if (r[x] === undefined) return; so++; dotCo.add(x); const c = T.diem[r.hs]?.[r.mon]?.[x]; if (coSo(c) && c !== r[x]) doi++; })); return { ds: Object.values(m), so, doi, trung, dot: DOT.filter(x => dotCo.has(x[0])), mon: [...T.mon, ...monMoi].filter(x => Object.values(m).some(r => r.mon === x)), em: new Set(Object.values(m).map(r => r.hs)).size, bo }; };
+  let h = null; const thieuEm = () => { const co = new Set(k.o.map(o => o.hs)); return T.hs.filter(x => !co.has(x.id)); };
+  const ve = () => { const x = tinh(); $('#xemDiem', h).innerHTML = String(html`<dl class="so-lieu"><div><dt>Học sinh</dt><dd>${x.em}/${T.hs.length}</dd></div><div><dt>Môn</dt><dd>${x.mon.length}</dd></div><div><dt>Ô điểm</dt><dd>${x.so}</dd></div><div><dt>Thay điểm cũ</dt><dd>${x.doi}</dd></div></dl><p><b>${x.dot.map(y => y[1]).join(', ')}</b>: ${x.mon.join(', ')}.</p>${x.trung > 0 && html`<p class="khoa-so">${x.trung} ô có hai điểm khác nhau trong tệp, ứng dụng lấy điểm đọc sau cùng.</p>`}<div class="cuon cao"><table class="bang nhiet"><thead><tr><th class="dinh">Học sinh</th>${x.mon.flatMap(m => x.dot.map(y => html`<th class="giua">${m}${x.dot.length > 1 && html`<small> ${y[0].toUpperCase()}</small>`}</th>`))}</tr></thead><tbody>${T.hs.filter(s => x.ds.some(r => r.hs === s.id)).map(s => html`<tr><th class="dinh">${s.hoTen}</th>${x.mon.flatMap(m => x.dot.map(y => { const v = x.ds.find(r => r.hs === s.id && r.mon === m)?.[y[0]]; return html`<td class="giua ${lopNhiet(v)}">${coSo(v) ? so1(v) : ''}</td>`; }))}</tr>`)}</tbody></table></div>`); $('[data-k]', h).textContent = `Lưu ${x.so} ô điểm`; $('[data-k]', h).disabled = !x.so; };
+  const em = thieuEm(); h = hop('Xem lại bảng điểm', html`${thieuDot && html`<label>Tệp không ghi rõ đợt điểm. Đây là điểm<select name="dot">${DOT.map(d => html`<option value="${d[0]}" ${d[0] === dotChon ? 'selected' : ''}>${d[1]}</option>`)}</select></label>`}${monMoi.length > 0 && html`<label class="o-chon"><input type="checkbox" name="themMon" checked> Thêm môn chưa có trong lớp: ${monMoi.join(', ')}</label>`}<div id="xemDiem"></div>
+    ${k.la.size > 0 && html`<p class="khoa-so"><b>Không khớp danh sách lớp (${k.la.size}):</b> ${[...k.la].slice(0, 10).join(', ')}. Điểm của các tên này không được nhập.</p>`}${em.length > 0 && html`<p class="phu"><b>Chưa có điểm trong tệp (${em.length}):</b> ${em.slice(0, 12).map(x => x.hoTen).join(', ')}${em.length > 12 && '…'}</p>`}${k.hong.length > 0 && html`<p class="khoa-so"><b>Ô không phải điểm từ 0 đến 10 (${k.hong.length}), được bỏ qua:</b> ${k.hong.slice(0, 6).join('; ')}</p>`}
+    <div class="hang phai dinh"><button type="button" class="nut" data-a="dongHop">Để sau</button><button type="button" class="nut chinh" data-k>Lưu</button></div>`, 'rong-lon'); ve();
+  $('[name=dot]', h)?.addEventListener('change', s => { dotChon = s.target.value; ve(); }); $('[name=themMon]', h)?.addEventListener('change', ve);
+  $('[data-k]', h).onclick = async b => { const x = tinh(), them = x.bo ? [] : monMoi; if (await lam(b.currentTarget, async () => { await luu('diem', x.ds); if (them.length) await luu('caiDat', [{ id: 'monHoc', giaTri: [...T.mon, ...them].join(', ') }]); }, `Đã lưu ${x.so} ô điểm của ${x.em} em.`)) { dongHop(); nhapDiem = false; loc.dot = x.dot[x.dot.length - 1][0]; the.hocTap = 'bang'; moMan('hocTap'); } };
+};
 const diemVenh = () => T.hs.filter(h => h._hl != null && BAC.includes(h.duKienHL) && BAC.indexOf(h.duKienHL) !== h._hl).map(h => ({ h, dk: BAC.indexOf(h.duKienHL), tt: h._hl }));
 const trienVong = () => T.hs.filter(h => h._hl != null).map(h => ({ h, t: thieuTot(h._tb) })).filter(x => x.h._hl === 3 || x.t.du && x.t.tong <= 2).sort((a, b) => a.t.tong - b.t.tong);
 function htPT() {
